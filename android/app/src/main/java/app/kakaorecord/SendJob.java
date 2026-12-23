@@ -46,6 +46,7 @@ public class SendJob extends JobService {
         new Thread(() -> {
             boolean again = !send(getApplicationContext());
             if (params.getJobId() == PERIODIC) {
+                ReplacedReceiver.watch(getApplicationContext());
                 Updater.notifyIfNew(getApplicationContext());
                 again = false; // 15분 뒤 또 돈다
             }
@@ -80,6 +81,14 @@ public class SendJob extends JobService {
         for (int round = 0; round < 20; round++) {
             List<String[]> rows = st.pending(200);
             if (rows.isEmpty()) return true;
+            Batch.Put r = Batch.send(rows, part -> put(c, st, part), one -> st.markBad(one[0]));
+            if (r != Batch.Put.OK) return false;
+        }
+        return true;
+    }
+
+    // 한 묶음 보내기. OK = 저장됨, BAD = 서버가 내용을 거절함(400), STOP = 끊김·허락 대기(나중에 다시)
+    private static Batch.Put put(Context c, Store st, List<String[]> rows) {
             try {
                 JSONArray arr = new JSONArray();
                 List<String> keys = new ArrayList<>();
@@ -91,21 +100,21 @@ public class SendJob extends JobService {
                 body.put("p_key", st.deviceKey());
                 body.put("p_rows", arr);
                 Net.Result res = Net.rpc("kakao_add", body.toString());
-                if (res.status != 200) return false;
+                if (res.status == 400) return Batch.Put.BAD;
+                if (res.status != 200) return Batch.Put.STOP;
                 JSONObject o = new JSONObject(res.body);
                 if (!o.optBoolean("ok")) {
                     // 처음이면 등록부터. Claude가 허락하기 전까지는 폰에 모아 둔다
                     if ("unknown".equals(o.optString("why"))) register(c);
                     else st.setLink(o.optString("why"));
-                    return false;
+                    return Batch.Put.STOP;
                 }
                 st.setLink("ok");
                 st.markSent(keys);
                 st.setLastSaved(System.currentTimeMillis());
+                return Batch.Put.OK;
             } catch (Exception e) {
-                return false;
+                return Batch.Put.STOP;
             }
-        }
-        return true;
     }
 }

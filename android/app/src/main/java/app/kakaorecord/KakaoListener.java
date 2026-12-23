@@ -21,22 +21,34 @@ public class KakaoListener extends NotificationListenerService {
     static volatile boolean connected;
 
     @Override
-    public void onListenerConnected() { connected = true; }
+    public void onListenerConnected() {
+        connected = true;
+        // 끊겼던 동안 온 알림 가운데 아직 떠 있는 것을 다시 읽는다(같은 메시지는 열쇠로 걸러져 두 번 안 들어감, 2026-12-23)
+        try {
+            StatusBarNotification[] now = getActiveNotifications();
+            if (now != null) for (StatusBarNotification s : now) read(s, true);
+        } catch (Exception ignored) {}
+    }
 
     @Override
-    public void onListenerDisconnected() { connected = false; }
+    public void onListenerDisconnected() {
+        connected = false;
+        ReplacedReceiver.rebind(this); // 안드로이드가 끊으면 바로 다시 이어 달라고 한다(2026-12-23)
+    }
 
     @Override
-    public void onNotificationPosted(StatusBarNotification sbn) {
+    public void onNotificationPosted(StatusBarNotification sbn) { read(sbn, false); }
+
+    private void read(StatusBarNotification sbn, boolean again) {
         if (sbn == null || !KAKAO.equals(sbn.getPackageName())) return;
         try {
-            handle(sbn);
+            handle(sbn, again);
         } catch (Exception ignored) {
             // 알림 하나 못 읽어도 다음 알림은 받는다
         }
     }
 
-    private void handle(StatusBarNotification sbn) throws Exception {
+    private void handle(StatusBarNotification sbn, boolean again) throws Exception {
         Notification n = sbn.getNotification();
         if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return; // 「안 읽은 메시지 n개」 묶음 알림은 뺀다
         Bundle x = n.extras;
@@ -52,6 +64,7 @@ public class KakaoListener extends NotificationListenerService {
         CharSequence conv = x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE);
         Parcelable[] msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES);
         boolean styled = msgs != null && msgs.length > 0;
+        if (again && !styled && n.when <= 0) return; // 시각이 없는 알림을 다시 읽으면 새 메시지로 또 들어간다
         boolean groupFlag = x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false);
 
         CharSequence summary = x.getCharSequence(Notification.EXTRA_SUMMARY_TEXT);
@@ -158,7 +171,7 @@ public class KakaoListener extends NotificationListenerService {
         return st.queue(k, r.toString());
     }
 
-    private static String str(Object o) { return o == null ? "" : o.toString().trim(); }
+    private static String str(Object o) { return o == null ? "" : o.toString().replace("\u0000", "").trim(); } // 빈 글자(0번)는 서버가 거절한다
 
     private static String hash(String s) throws Exception {
         byte[] d = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));

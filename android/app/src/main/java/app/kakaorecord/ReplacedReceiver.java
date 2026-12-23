@@ -16,14 +16,36 @@ public class ReplacedReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(a) && !Intent.ACTION_BOOT_COMPLETED.equals(a)) return;
         SendJob.schedule(ctx);
         SendJob.schedulePeriodic(ctx);
-        if (enabled(ctx)) {
-            try { NotificationListenerService.requestRebind(new ComponentName(ctx, KakaoListener.class)); } catch (Exception ignored) {}
-            return;
-        }
-        PendingIntent tap = PendingIntent.getActivity(ctx, 7,
+        Store.get(ctx).retryBad();
+        if (enabled(ctx)) { rebind(ctx); return; }
+        if (Store.get(ctx).allOn()) stopped(ctx, false);
+    }
+
+    static void rebind(Context ctx) {
+        try { NotificationListenerService.requestRebind(new ComponentName(ctx, KakaoListener.class)); } catch (Exception ignored) {}
+    }
+
+    // 15분마다(SendJob): 알림 읽기가 멈췄는지 본다. 전에는 재부팅·업데이트 때만 봐서 그 사이에 멈추면 몰랐다(2026-12-23).
+    static void watch(Context ctx) {
+        Store st = Store.get(ctx);
+        boolean on = enabled(ctx);
+        int misses = Watch.misses(on, KakaoListener.connected, st.misses());
+        st.setMisses(misses);
+        if (on && !KakaoListener.connected) rebind(ctx);
+        long now = System.currentTimeMillis();
+        if (Watch.healthy(on, misses) || !st.allOn()) { Updater.clearStopped(ctx); st.setStopTold(0); return; }
+        if (!Watch.tell(on, misses, now, st.stopTold())) return;
+        st.setStopTold(now);
+        stopped(ctx, on);
+    }
+
+    // on = 권한은 켜져 있는데 이어지지 않음(앱을 열면 다시 잇는다)
+    private static void stopped(Context ctx, boolean on) {
+        PendingIntent tap = on ? Updater.openApp(ctx) : PendingIntent.getActivity(ctx, 7,
                 new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Updater.notify(ctx, "카톡 기록이 멈춰 있어요", "눌러서 알림 읽기 「카톡 기록」을 켜 주세요", tap);
+        Updater.notifyStopped(ctx, "카톡 기록이 멈춰 있어요",
+                on ? "눌러서 앱을 한 번 열어 주세요" : "눌러서 알림 읽기 「카톡 기록」을 켜 주세요", tap);
     }
 
     static boolean enabled(Context c) {

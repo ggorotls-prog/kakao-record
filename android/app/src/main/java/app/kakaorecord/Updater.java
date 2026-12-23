@@ -242,7 +242,18 @@ final class Updater {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    static void notify(Context ctx, String title, String text, PendingIntent tap) {
+    // 「멈춰 있어요」는 업데이트 알림과 번호를 나눈다: 같은 번호라 15분 확인(clearNotice)이 지워 버렸다(2026-12-23)
+    private static final int STOP_ID = 9002;
+
+    static void clearStopped(Context ctx) {
+        try { ctx.getSystemService(NotificationManager.class).cancel(STOP_ID); } catch (Exception ignored) {}
+    }
+
+    static void notifyStopped(Context ctx, String title, String text, PendingIntent tap) { notify(ctx, STOP_ID, title, text, tap); }
+
+    static void notify(Context ctx, String title, String text, PendingIntent tap) { notify(ctx, NOTE_ID, title, text, tap); }
+
+    private static void notify(Context ctx, int id, String title, String text, PendingIntent tap) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         nm.deleteNotificationChannel("update"); // 옛 조용한 칸
         nm.createNotificationChannel(new NotificationChannel(CH_UPDATE, "앱 업데이트", NotificationManager.IMPORTANCE_HIGH));
@@ -253,6 +264,6 @@ final class Updater {
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .build();
-        try { nm.notify(NOTE_ID, n); } catch (SecurityException ignored) {}
+        try { nm.notify(id, n); } catch (SecurityException ignored) {}
     }
 }

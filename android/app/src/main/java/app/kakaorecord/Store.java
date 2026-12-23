@@ -72,6 +72,12 @@ final class Store extends SQLiteOpenHelper {
     long lastSaved() { return p().getLong("lastSaved", 0); }
     void setLastSaved(long t) { p().edit().putLong("lastSaved", t).apply(); }
 
+    // 알림 읽기가 이어져 있지 않은 채 지난 확인 횟수, 마지막으로 멈춤을 알린 시각
+    int misses() { return p().getInt("misses", 0); }
+    void setMisses(int n) { p().edit().putInt("misses", n).apply(); }
+    long stopTold() { return p().getLong("stopTold", 0); }
+    void setStopTold(long t) { p().edit().putLong("stopTold", t).apply(); }
+
     // ok(허락됨) / wait(Claude 허락 기다림) / 빈 값(아직 모름)
     String link() { return p().getString("link", ""); }
     void setLink(String s) { p().edit().putString("link", s).apply(); }
@@ -195,6 +201,20 @@ final class Store extends SQLiteOpenHelper {
             return c.moveToFirst() ? c.getInt(0) : 0;
         }
     }
+
+    // 서버가 받지 않는 줄은 2로 따로 둔다(내용은 남김). 그 줄 때문에 뒤의 메시지까지 막히지 않게(2026-12-23)
+    synchronized void markBad(String k) {
+        getWritableDatabase().execSQL("update outbox set sent=2 where k=?", new Object[]{k});
+    }
+
+    synchronized int badCount() {
+        try (Cursor c = getReadableDatabase().rawQuery("select count(*) from outbox where sent=2", null)) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
+    // 앱을 새 버전으로 바꾸면 따로 둔 줄을 한 번 더 보내 본다
+    synchronized void retryBad() { getWritableDatabase().execSQL("update outbox set sent=0 where sent=2"); }
 
     // 보낸 것은 내용을 지우고 열쇠만 7일 남긴다(카톡이 같은 메시지를 다시 띄워도 또 넣지 않게)
     synchronized void markSent(List<String> keys) {

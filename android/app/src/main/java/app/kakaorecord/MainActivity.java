@@ -173,6 +173,8 @@ public class MainActivity extends Activity {
         else if (t == 0) line = "아직 저장한 적 없어요";
         else line = "마지막 저장 " + new SimpleDateFormat("M월 d일 a h:mm", Locale.KOREA).format(new Date(t));
         if (wait > 0) line += " · 보낼 것 " + wait + "개";
+        int bad = st.badCount();
+        if (bad > 0) line += " · 저장 못 한 것 " + bad + "개";
         TextView tv = text(line, 14, false);
         tv.setTextColor(SUB);
         status.addView(tv);
