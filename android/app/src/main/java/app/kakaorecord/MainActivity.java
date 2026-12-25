@@ -180,6 +180,8 @@ public class MainActivity extends Activity {
         status.addView(tv);
         String why = "wait".equals(link) ? "연결 허락을 기다려요 — Claude가 허락하면 저장돼요"
                 : "full".equals(link) ? "연결 대기 칸이 꽉 찼어요 — Claude에게 알려 주세요"
+                // 서버가 이 폰을 받지 않는 다른 까닭(bad 등)인데 「인터넷이 되면 보내요」로 보였다(2026-12-25 점검)
+                : wait > 0 && !link.isEmpty() && !"ok".equals(link) ? "서버가 이 폰의 기록을 받지 않아요(" + link + ") — Claude에게 알려 주세요"
                 : wait > 0 ? "인터넷이 되면 보내요" : "";
         if (!why.isEmpty()) {
             TextView w = text(why, 13, false);

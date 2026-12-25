@@ -17,7 +17,22 @@ final class Batch {
         int[] saved = {0};
         Put r = go(rows, p, bads, saved);
         // 저장된 줄이 하나도 없으면(한 줄뿐일 때는 빼고) 줄이 아니라 서버 탓일 수 있다 → 아무것도 치우지 않는다
-        if (saved[0] == 0 && rows.size() > 1) return Put.STOP;
+        if (saved[0] == 0 && rows.size() > 1) {
+            if (r == Put.STOP && bads.size() < MAX_BAD) return Put.STOP; // 끊김 · 허락 대기
+            // 2026-12-25 점검: 가장 오래된 줄 MAX_BAD개가 진짜로 못 받는 줄이면 여기서 영영 멈춰, 뒤에 쌓인 멀쩡한 줄도 못 나갔다.
+            // 가장 새 줄부터 몇 줄만 한 줄씩 보내 본다. 하나라도 저장되면 서버는 멀쩡한 것 → 거절된 줄만 치우고 이어서 보낸다.
+            for (int i = rows.size() - 1, n = 0; i >= 0 && n < MAX_BAD && saved[0] == 0; i--) {
+                T one = rows.get(i);
+                if (bads.contains(one)) continue;
+                n++;
+                Put q = p.put(java.util.Collections.singletonList(one));
+                if (q == Put.STOP) return Put.STOP;
+                if (q == Put.OK) saved[0]++;
+                else bads.add(one);
+            }
+            if (saved[0] == 0) return Put.STOP;
+            r = Put.OK;
+        }
         for (T b : bads) bad.put(b);
         return r;
     }
