@@ -101,12 +101,10 @@ jobs:
             sleep 5
             adb wait-for-device
             adb shell "grep sms /data/data/app.kakaorecord/shared_prefs/kakao-record.xml" || true
-            adb shell content query --uri content://sms/inbox --projection address:date:date_sent || true
-            adb shell dumpsys package app.kakaorecord | grep -A2 READ_SMS || true
-            adb shell cmd appops get app.kakaorecord READ_SMS || true
-            adb shell dumpsys jobscheduler app.kakaorecord | head -150 || true
-            adb logcat -d | grep -iE "kakaorecord|JobScheduler" | tail -40 || true
             adb shell content query --uri content://sms/inbox --projection address:body > inbox.txt; cat inbox.txt
+            adb shell "sqlite3 /data/data/app.kakaorecord/databases/kakao.db \"select k, json, sent from outbox\"" > outbox.txt; cat outbox.txt
+            # 문자함 바뀜 신호가 늦으면(안드로이드가 작업을 미룸) 15분 확인이 대신 읽는지 본다
+            grep -q "hello-keep-1229" outbox.txt && echo "바로 모임" || { echo "신호가 늦음 → 15분 확인을 돌려 봄"; adb shell cmd jobscheduler run -f app.kakaorecord 2; sleep 15; }
             adb shell "sqlite3 /data/data/app.kakaorecord/databases/kakao.db \"select k, json, sent from outbox\"" > outbox.txt; cat outbox.txt
             grep -q "bank-drop-1229" inbox.txt || { echo "시험 문자가 문자함에 안 들어왔어요"; exit 1; }
             grep -q "hello-keep-1229" outbox.txt || { echo "보통 문자가 안 모였어요"; exit 1; }

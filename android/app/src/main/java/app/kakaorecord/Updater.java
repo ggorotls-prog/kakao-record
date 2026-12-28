@@ -249,6 +249,14 @@ final class Updater {
         try { ctx.getSystemService(NotificationManager.class).cancel(STOP_ID); } catch (Exception ignored) {}
     }
 
+    private static final int SMS_ID = 9003;
+
+    static void clearSms(Context ctx) {
+        try { ctx.getSystemService(NotificationManager.class).cancel(SMS_ID); } catch (Exception ignored) {}
+    }
+
+    static void notifySms(Context ctx, String title, String text, PendingIntent tap) { notify(ctx, SMS_ID, title, text, tap); }
+
     static void notifyStopped(Context ctx, String title, String text, PendingIntent tap) { notify(ctx, STOP_ID, title, text, tap); }
 
     static void notify(Context ctx, String title, String text, PendingIntent tap) { notify(ctx, NOTE_ID, title, text, tap); }

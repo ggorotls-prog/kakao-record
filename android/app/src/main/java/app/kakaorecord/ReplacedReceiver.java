@@ -40,6 +40,18 @@ public class ReplacedReceiver extends BroadcastReceiver {
         stopped(ctx, on);
     }
 
+    // 되던 문자 읽기가 멈췄는지(권한이 꺼짐 — 오래 안 연 앱은 안드로이드가 권한을 거둘 수 있다 — 또는 문자함 오류). 2026-12-29
+    static void watchSms(Context ctx) {
+        Store st = Store.get(ctx);
+        boolean ok = SmsReader.allowed(ctx);
+        if (ok && !st.smsHad()) st.setSmsHad();
+        if (!st.smsOn() || !st.smsHad() || (ok && st.smsErr().isEmpty())) { Updater.clearSms(ctx); st.setSmsTold(0); return; }
+        long now = System.currentTimeMillis();
+        if (now - st.smsTold() < Watch.AGAIN) return;
+        st.setSmsTold(now);
+        Updater.notifySms(ctx, "문자 모으기가 멈춰 있어요", "눌러서 앱을 열고 노란 줄을 확인해 주세요", Updater.openApp(ctx));
+    }
+
     // on = 권한은 켜져 있는데 이어지지 않음(앱을 열면 다시 잇는다)
     private static void stopped(Context ctx, boolean on) {
         PendingIntent tap = on ? Updater.openApp(ctx) : PendingIntent.getActivity(ctx, 7,

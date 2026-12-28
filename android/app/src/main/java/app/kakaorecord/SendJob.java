@@ -75,6 +75,7 @@ public class SendJob extends JobService {
             boolean again = !send(getApplicationContext());
             if (params.getJobId() == PERIODIC) {
                 ReplacedReceiver.watch(getApplicationContext());
+                ReplacedReceiver.watchSms(getApplicationContext());
                 Updater.notifyIfNew(getApplicationContext());
                 again = false; // 15분 뒤 또 돈다
             }

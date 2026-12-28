@@ -46,10 +46,10 @@ final class SmsReader {
 
     private static boolean sms(Context c, Store st, long from) throws Exception {
         boolean added = false;
-        try (Cursor q = c.getContentResolver().query(Uri.parse("content://sms/inbox"), new String[]{"address", "body", "date"},
+        try (Cursor q = c.getContentResolver().query(Uri.parse("content://sms/inbox"), new String[]{"address", "body", "date", "_id"},
                 "date >= ?", new String[]{String.valueOf(from)}, "date")) {
             if (q == null) throw new IllegalStateException();
-            while (q.moveToNext()) added |= add(st, q.getString(0), q.getString(1), q.getLong(2));
+            while (q.moveToNext()) added |= add(st, "s" + q.getLong(3), q.getString(0), q.getString(1), q.getLong(2));
         }
         return added;
     }
@@ -69,7 +69,7 @@ final class SmsReader {
                     text = "(사진·파일만 있는 문자)";
                 }
                 if (!sub.isEmpty() && !text.startsWith(sub)) text = sub + "\n" + text;
-                added |= add(st, from(c, id), text, at);
+                added |= add(st, "m" + id, from(c, id), text, at);
             }
         }
         return added;
@@ -117,12 +117,13 @@ final class SmsReader {
         return new String(s.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8).trim();
     }
 
-    private static boolean add(Store st, String sender, String body, long at) throws Exception {
+    private static boolean add(Store st, String id, String sender, String body, long at) throws Exception {
         String s = sender == null ? "" : sender.trim();
         String b = body == null ? "" : body.replace("\u0000", "").trim();
         if (b.isEmpty() || SmsFilter.blocked(s, b)) return false;
         b = SmsFilter.mask(b);
-        String k = KEY + KakaoListener.hash(s + "\n" + at + "\n" + b);
+        // 문자함 번호로 열쇠를 만든다: 가리는 규칙이 바뀐 새 판을 깔아도 같은 문자가 두 번 들어가지 않는다
+        String k = KEY + KakaoListener.hash(id + "\n" + s + "\n" + at);
         JSONObject r = new JSONObject();
         r.put("k", k);
         r.put("sender", s.isEmpty() ? "알 수 없음" : s);

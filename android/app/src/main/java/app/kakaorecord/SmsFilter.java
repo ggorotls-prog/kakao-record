@@ -11,16 +11,16 @@ import java.util.regex.Pattern;
 // 서버 함수 sms_blocked도 같은 규칙이다. 고칠 때 둘 다 고친다.
 final class SmsFilter {
     private static final int CI = Pattern.CASE_INSENSITIVE;
-    private static final Pattern CODE = Pattern.compile(
-            "인증\\s*(번호|코드|문자|키)|확인\\s*(번호|코드)|승인\\s*번호|보안\\s*(번호|코드)|본인\\s*확인|일회용|임시\\s*비밀번호"
-            + "|(^|[^a-z])otp([^a-z]|$)|verification|one[- ]time|pass ?code|security code|login code|auth(entication|orization)? code"
-            + "|(인증|코드|code)[^0-9]{0,20}[0-9]{4,8}([^0-9]|$)"
-            + "|(^|[^0-9])[0-9]{4,8}[^0-9]{0,20}(인증|코드|code)", CI);
-    private static final Pattern BANK = Pattern.compile(
-            "은행|뱅크|뱅킹|저축|증권|캐피탈|우체국\\s*예금|카드사|카카오페이|네이버페이|페이코|토스([^트터]|$)"
-            + "|(국민|신한|우리|하나|롯데|삼성|현대|비씨|농협|씨티|BC|KB|NH|IBK)\\s*(체크|신용)?카드", CI);
-    private static final Pattern MONEY = Pattern.compile("입금|출금|잔액|이체|일시불|할부|승인|체크카드|신용카드|대출|상환|연체");
-    private static final Pattern AMOUNT = Pattern.compile("[0-9][0-9,]*\\s*원|농협|수협|신협|새마을금고");
+    // 누가 보냈든 버리는 인증 문자
+    private static final Pattern CODE = Pattern.compile("인증\\s*(번호|코드|키)|(확인|보안|로그인)\\s*코드|승인\\s*번호|일회용\\s*(비밀\\s*)?번호|임시\\s*비밀\\s*번호|본인\\s*확인[^0-9]{0,10}[0-9]{4,8}|(^|[^a-z])otp([^a-z]|$)|verification|one[- ]time (pass|code|pin)|pass ?code|(security|login|whatsapp|auth(entication|orization)?) code", CI);
+    // 업체가 보낸 문자는 이 낱말과 짧은 숫자(DIGITS)가 함께 있으면 버린다
+    private static final Pattern CODE_WORD = Pattern.compile("인증|코드|(^|[^a-z])code|입력|(^|[^a-z])pin([^a-z]|$)|핀\\s*번호|log ?in|sign ?in|로그인|확인\\s*(숫자|번호)|본인\\s*확인|(비밀|보안)\\s*번호", CI);
+    private static final Pattern DIGITS = Pattern.compile("(^|[^0-9])([0-9]{4,8}|[0-9]{3}[- ][0-9]{3})([^0-9]|$)", CI);
+    // 업체가 보낸 은행·카드·증권 문자
+    private static final Pattern BANK = Pattern.compile("은행(?!나무|잎|동|\\s*(앞|옆|건너|사거리))|뱅크|뱅킹|증권|캐피탈|우체국\\s*예금|카드사|카카오페이|네이버페이|페이코|(^|[^멘])토스([^트터]|$)|(우리|하나)카드|(국민|신한|롯데|삼성|현대|비씨|농협|씨티|BC|KB|NH|IBK)\\s*(체크|신용)?카드", CI);
+    // 은행 이름이 없어도 이 낱말과 금액(AMOUNT)이 함께 있으면 버린다(「입금 50,000」처럼 「원」이 없는 꼴도)
+    private static final Pattern MONEY = Pattern.compile("입금|출금|잔액|이체|일시불|할부|승인|체크카드|신용카드|대출|상환|연체|결제|누적|체결|매수|매도|명세서|한도", CI);
+    private static final Pattern AMOUNT = Pattern.compile("[0-9]{1,3}(,[0-9]{3})+|[0-9]\\s*(원|만\\s*원|천\\s*만|달러)|usd|농협|수협|신협|새마을금고", CI);
     private static final Pattern PERSON = Pattern.compile("01[016789][0-9]{7,8}");
     private static final Pattern WEB = Pattern.compile("\\[(Web|국제)발신\\]");
     // 은행·카드사 대표번호(아는 것만). 여기 없어도 위 낱말로 거른다
@@ -32,22 +32,26 @@ final class SmsFilter {
 
     private static final Pattern RRN = Pattern.compile("(?<![0-9])[0-9]{6} ?- ?[1-8][0-9]{6}(?![0-9])");
     private static final Pattern CARD = Pattern.compile("(?<![0-9])[0-9]{4}[- ][0-9*]{4}[- ][0-9*]{4}[- ][0-9]{4}(?![0-9])");
-    private static final Pattern NUMBERS = Pattern.compile("(?<![0-9])[0-9](?:-?[0-9]){9,18}(?![0-9])");
+    // 줄표·점으로 이은 긴 숫자, 띄어 쓴 계좌 꼴. 링크 안의 숫자는 둔다
+    private static final Pattern NUMBERS = Pattern.compile("(?<![0-9/=])[0-9](?:[-.]?[0-9]){9,18}(?![0-9])|(?<![0-9])[0-9]{3,6} [0-9]{2,6} [0-9]{4,7}(?![0-9])");
     private static final Pattern ACCOUNT = Pattern.compile("((?:계좌|은행|뱅크|농협|수협|신협|새마을금고|증권)[^0-9\\n]{0,15})([0-9][0-9 -]{7,20}[0-9])");
-    private static final Pattern SECRET = Pattern.compile("((?:비밀번호|비번|패스워드|password)[^0-9A-Za-z\\n]{0,6})[0-9A-Za-z!@#$%^&*]{3,}", CI);
+    private static final Pattern SECRET = Pattern.compile("((?:비밀\\s*번호|비번|패스워드|password)[^0-9A-Za-z\\n]{0,6})(?!01[016789][- ]?[0-9]{3})[0-9A-Za-z!@#$%^&*]{3,}|((?:도어락|현관)[^0-9\\n]{0,10})[0-9]{4,}[#*]?", CI);
+    private static final Pattern DATE = Pattern.compile("20[0-9]{2}[-.][0-9]{1,2}[-.][0-9]{1,2}.*");
     private static final Pattern PHONE = Pattern.compile("01[016789][0-9]{7,8}|02[0-9]{7,8}|0[3-8][0-9]{8,10}|82(1[016789]|2|[3-7][0-9])[0-9]{7,8}");
     private static final String HID = "[가림]";
 
     private SmsFilter() {}
 
-    // 저장하면 안 되는 문자면 true
+    // 저장하면 안 되는 문자면 true. 애매하면 버리는 쪽(업체 문자), 사람 휴대폰에서 온 문자는 남기는 쪽
     static boolean blocked(String sender, String body) {
         if (CODE.matcher(body).find()) return true;
         String s = sender.replaceAll("[^0-9]", "");
         if (s.startsWith("82")) s = "0" + s.substring(2);
         if (BANK_NO.contains(s)) return true;
-        // 사람 휴대폰에서 온 문자는 「입금했어요」 같은 말이 있어도 남긴다(번호만 가림)
-        if (PERSON.matcher(s).matches() && !WEB.matcher(body).find()) return false;
+        boolean person = PERSON.matcher(s).matches();
+        if ((!person || WEB.matcher(body).find()) && CODE_WORD.matcher(body).find() && DIGITS.matcher(body).find()) return true;
+        // 은행은 010으로 보내지 않는다. 사람이 보낸 「입금했어요」는 남긴다(번호만 가림)
+        if (person) return false;
         return BANK.matcher(body).find() || (MONEY.matcher(body).find() && AMOUNT.matcher(body).find());
     }
 
@@ -55,17 +59,25 @@ final class SmsFilter {
     static String mask(String body) {
         String b = RRN.matcher(body).replaceAll(HID);
         b = CARD.matcher(b).replaceAll(HID);
-        b = SECRET.matcher(b).replaceAll("$1" + HID);
+        b = secrets(b);
         b = numbers(ACCOUNT, b, 2);
         return numbers(NUMBERS, b, 0);
+    }
+
+    private static String secrets(String b) {
+        Matcher m = SECRET.matcher(b);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) m.appendReplacement(out, Matcher.quoteReplacement((m.group(1) != null ? m.group(1) : m.group(2)) + HID));
+        return m.appendTail(out).toString();
     }
 
     private static String numbers(Pattern p, String b, int g) {
         Matcher m = p.matcher(b);
         StringBuffer out = new StringBuffer();
         while (m.find()) {
-            boolean phone = PHONE.matcher(m.group(g).replaceAll("[^0-9]", "")).matches();
-            String to = phone ? m.group() : (g == 0 ? "" : m.group(1)) + HID;
+            String n = m.group(g);
+            boolean keep = PHONE.matcher(n.replaceAll("[^0-9]", "")).matches() || n.matches("1[016789]-[0-9]{3,4}-[0-9]{4}") || DATE.matcher(n).matches();
+            String to = keep ? m.group() : (g == 0 ? "" : m.group(1)) + HID;
             m.appendReplacement(out, Matcher.quoteReplacement(to));
         }
         return m.appendTail(out).toString();

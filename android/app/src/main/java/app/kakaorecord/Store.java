@@ -82,6 +82,11 @@ final class Store extends SQLiteOpenHelper {
     void setLastSms(long t) { p().edit().putLong("lastSms", t).apply(); }
     String smsErr() { return p().getString("smsErr", ""); }
     void setSmsErr(String s) { p().edit().putString("smsErr", s).apply(); }
+    // 한 번이라도 권한이 있었나, 끊긴 것을 마지막으로 알린 시각
+    boolean smsHad() { return p().getBoolean("smsHad", false); }
+    void setSmsHad() { p().edit().putBoolean("smsHad", true).apply(); }
+    long smsTold() { return p().getLong("smsTold", 0); }
+    void setSmsTold(long t) { p().edit().putLong("smsTold", t).apply(); }
     boolean smsAsked() { return p().getBoolean("smsAsked", false); }
     void setSmsAsked() { p().edit().putBoolean("smsAsked", true).apply(); }
 
