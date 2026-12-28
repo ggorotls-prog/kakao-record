@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 「인터넷 될 때 보내기」 작업에 꼭 필요 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 받은 문자 원문 읽기(2026-12-29). 보내기·지우기 권한은 없다 -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- 폰을 다시 켜도 못 보낸 기록을 보내려고 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 배터리 「제한 없음」을 바로 묻기(삼성이 알림 읽기를 재우지 않게) -->

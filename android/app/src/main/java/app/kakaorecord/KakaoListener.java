@@ -173,7 +173,7 @@ public class KakaoListener extends NotificationListenerService {
 
     private static String str(Object o) { return o == null ? "" : o.toString().replace("\u0000", "").trim(); } // 빈 글자(0번)는 서버가 거절한다
 
-    private static String hash(String s) throws Exception {
+    static String hash(String s) throws Exception {
         byte[] d = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 20; i++) sb.append(String.format("%02x", d[i]));

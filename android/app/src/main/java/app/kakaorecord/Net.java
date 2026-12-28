@@ -7,7 +7,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
-// 인터넷: 새 버전 확인(GitHub Pages)과 슈파베이스 함수 부르기(kakao_register·kakao_add)만.
+// 인터넷: 새 버전 확인(GitHub Pages)과 슈파베이스 함수 부르기(kakao_register·kakao_add·sms_add)만.
 final class Net {
     // APK·version.json이 있는 곳
     static final String BASE = "https://ggorotls-prog.github.io/kakao-record";

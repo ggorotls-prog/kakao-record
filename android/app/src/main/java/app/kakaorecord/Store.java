@@ -72,6 +72,19 @@ final class Store extends SQLiteOpenHelper {
     long lastSaved() { return p().getLong("lastSaved", 0); }
     void setLastSaved(long t) { p().edit().putLong("lastSaved", t).apply(); }
 
+    // ---- 문자(2026-12-29) ----
+    boolean smsOn() { return p().getBoolean("sms", true); }
+    // 껐다 켜면 그때부터 다시 모은다(꺼 둔 동안 받은 문자는 모으지 않음)
+    void setSmsOn(boolean on) { p().edit().putBoolean("sms", on).putLong("smsFrom", on ? System.currentTimeMillis() : 0).apply(); }
+    long smsFrom() { return p().getLong("smsFrom", 0); }
+    void setSmsFrom(long t) { p().edit().putLong("smsFrom", t).apply(); }
+    long lastSms() { return p().getLong("lastSms", 0); }
+    void setLastSms(long t) { p().edit().putLong("lastSms", t).apply(); }
+    String smsErr() { return p().getString("smsErr", ""); }
+    void setSmsErr(String s) { p().edit().putString("smsErr", s).apply(); }
+    boolean smsAsked() { return p().getBoolean("smsAsked", false); }
+    void setSmsAsked() { p().edit().putBoolean("smsAsked", true).apply(); }
+
     // 알림 읽기가 이어져 있지 않은 채 지난 확인 횟수, 마지막으로 멈춤을 알린 시각
     int misses() { return p().getInt("misses", 0); }
     void setMisses(int n) { p().edit().putInt("misses", n).apply(); }
@@ -187,10 +200,10 @@ final class Store extends SQLiteOpenHelper {
         return getWritableDatabase().insertWithOnConflict("outbox", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1;
     }
 
-    // 아직 안 보낸 것(오래된 것부터). {k, json}
-    synchronized List<String[]> pending(int limit) {
+    // 아직 안 보낸 것(오래된 것부터). {k, json}. sms = 문자만 / 카톡만
+    synchronized List<String[]> pending(int limit, boolean sms) {
         List<String[]> out = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("select k, json from outbox where sent=0 order by at limit " + limit, null)) {
+        try (Cursor c = getReadableDatabase().rawQuery("select k, json from outbox where sent=0 and k " + (sms ? "" : "not ") + "like '" + SmsReader.KEY + "%' order by at limit " + limit, null)) {
             while (c.moveToNext()) out.add(new String[]{c.getString(0), c.getString(1)});
         }
         return out;

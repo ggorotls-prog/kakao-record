@@ -41,9 +41,37 @@ public class SendJob extends JobService {
         try { js.schedule(b.build()); } catch (Exception ignored) {}
     }
 
+    // 문자함이 바뀌면 안드로이드가 깨운다. 한 번 돌면 끝나는 작업이라 돌 때마다 다시 건다. 놓쳐도 15분 확인이 읽는다(2026-12-29)
+    private static final int SMS = 3;
+
+    static void watchSms(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js == null) return;
+        if (!SmsReader.active(c)) { js.cancel(SMS); return; }
+        JobInfo.Builder b = new JobInfo.Builder(SMS, new ComponentName(c, SendJob.class))
+                .setTriggerContentUpdateDelay(3_000)
+                .setTriggerContentMaxDelay(30_000);
+        for (String u : new String[]{"content://sms", "content://mms", "content://mms-sms"})
+            b.addTriggerContentUri(new JobInfo.TriggerContentUri(android.net.Uri.parse(u), JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS));
+        try { js.schedule(b.build()); } catch (Exception ignored) {}
+    }
+
     @Override
     public boolean onStartJob(JobParameters params) {
+        if (params.getJobId() == SMS) {
+            new Thread(() -> {
+                if (SmsReader.collect(getApplicationContext())) schedule(getApplicationContext()); // 보내기는 인터넷 될 때
+                watchSms(getApplicationContext());
+                jobFinished(params, false);
+            }).start();
+            return true;
+        }
         new Thread(() -> {
+            if (params.getJobId() == PERIODIC) {
+                SmsReader.collect(getApplicationContext());
+                JobScheduler js = getSystemService(JobScheduler.class);
+                if (js != null && js.getPendingJob(SMS) == null) watchSms(getApplicationContext());
+            }
             boolean again = !send(getApplicationContext());
             if (params.getJobId() == PERIODIC) {
                 ReplacedReceiver.watch(getApplicationContext());
@@ -77,18 +105,23 @@ public class SendJob extends JobService {
 
     // 다 보냈거나 보낼 게 없으면 true. 끊겼거나 허락 대기면 false(나중에 다시)
     static synchronized boolean send(Context c) {
+        boolean kakao = send(c, false); // 한쪽이 막혀도 다른 쪽은 보낸다
+        return send(c, true) && kakao;
+    }
+
+    private static boolean send(Context c, boolean sms) {
         Store st = Store.get(c);
         for (int round = 0; round < 20; round++) {
-            List<String[]> rows = st.pending(200);
+            List<String[]> rows = st.pending(200, sms);
             if (rows.isEmpty()) return true;
-            Batch.Put r = Batch.send(rows, part -> put(c, st, part), one -> st.markBad(one[0]));
+            Batch.Put r = Batch.send(rows, part -> put(c, st, part, sms), one -> st.markBad(one[0]));
             if (r != Batch.Put.OK) return false;
         }
         return true;
     }
 
     // 한 묶음 보내기. OK = 저장됨, BAD = 서버가 내용을 거절함(400), STOP = 끊김·허락 대기(나중에 다시)
-    private static Batch.Put put(Context c, Store st, List<String[]> rows) {
+    private static Batch.Put put(Context c, Store st, List<String[]> rows, boolean sms) {
             try {
                 JSONArray arr = new JSONArray();
                 List<String> keys = new ArrayList<>();
@@ -99,7 +132,7 @@ public class SendJob extends JobService {
                 JSONObject body = new JSONObject();
                 body.put("p_key", st.deviceKey());
                 body.put("p_rows", arr);
-                Net.Result res = Net.rpc("kakao_add", body.toString());
+                Net.Result res = Net.rpc(sms ? "sms_add" : "kakao_add", body.toString());
                 if (res.status == 400) return Batch.Put.BAD;
                 if (res.status != 200) return Batch.Put.STOP;
                 JSONObject o = new JSONObject(res.body);
@@ -111,7 +144,8 @@ public class SendJob extends JobService {
                 }
                 st.setLink("ok");
                 st.markSent(keys);
-                st.setLastSaved(System.currentTimeMillis());
+                if (sms) st.setLastSms(System.currentTimeMillis());
+                else st.setLastSaved(System.currentTimeMillis());
                 return Batch.Put.OK;
             } catch (Exception e) {
                 return Batch.Put.STOP;

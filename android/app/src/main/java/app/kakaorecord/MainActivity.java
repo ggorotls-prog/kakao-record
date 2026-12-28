@@ -90,7 +90,18 @@ public class MainActivity extends Activity {
         all = new Switch(this);
         all.setChecked(Store.get(this).allOn());
         all.setOnCheckedChangeListener((v, on) -> { Store.get(this).setAllOn(on); showStatus(); });
-        master.addView(switchRow("카톡 모으기", "끄면 아무것도 모으지 않아요", all));
+        master.addView(switchRow("카톡 모으기", "끄면 카톡을 모으지 않아요", all));
+        // 문자(2026-12-29)
+        Switch sms = new Switch(this);
+        sms.setChecked(Store.get(this).smsOn());
+        sms.setOnCheckedChangeListener((v, on) -> {
+            Store.get(this).setSmsOn(on);
+            SendJob.watchSms(this);
+            showSetup();
+            showStatus();
+        });
+        master.addView(divider());
+        master.addView(switchRow("문자 모으기", "켠 뒤 받은 문자만. 인증번호·은행 문자는 저장하지 않아요", sms));
         col.addView(master, m(0, dp(24)));
 
         col.addView(section("1:1 대화", "기본으로 모아요. 빼고 싶은 사람만 끄세요"));
@@ -111,26 +122,16 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
-        top.removeAllViews();
-        boolean listen = ReplacedReceiver.enabled(this);
-        if (!listen) top.addView(row("알림 읽기가 꺼져 있어요 — 「카톡 기록」을 켜 주세요", "켜기",
-                v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
-        else try { NotificationListenerService.requestRebind(new ComponentName(this, KakaoListener.class)); } catch (Exception ignored) {}
-        // 삼성 폰이 「안 쓰는 앱 재우기」로 알림 읽기를 멈추지 않게: 배터리 사용을 「제한 없음」으로(앱 차단 앱과 같음)
-        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
-        if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()))
-            top.addView(row("배터리 「제한 없음」을 켜면 카톡 기록이 멈추지 않아요", "켜기",
-                    v -> open(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())))));
-        if (!kakaoInstalled()) top.addView(row("이 폰에 카카오톡이 없어요", "확인", v -> {}));
-        if (top.getChildCount() > 0) top.addView(new View(this), m(0, dp(14)));
-
+        showSetup();
         SendJob.schedulePeriodic(this);
+        SendJob.watchSms(this);
         showRooms();
         showStatus();
         ui.removeCallbacks(tick);
         ui.postDelayed(tick, 5000);
         // 서버에 이 폰이 허락됐는지 보고, 모아 둔 게 있으면 보낸다
         new Thread(() -> {
+            SmsReader.collect(getApplicationContext());
             SendJob.register(getApplicationContext());
             SendJob.send(getApplicationContext());
             runOnUiThread(this::showStatus);
@@ -151,6 +152,33 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    // 해야 할 설정(노란 줄)
+    private void showSetup() {
+        top.removeAllViews();
+        boolean listen = ReplacedReceiver.enabled(this);
+        if (!listen) top.addView(row("알림 읽기가 꺼져 있어요 — 「카톡 기록」을 켜 주세요", "켜기",
+                v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+        else try { NotificationListenerService.requestRebind(new ComponentName(this, KakaoListener.class)); } catch (Exception ignored) {}
+        // 삼성 폰이 「안 쓰는 앱 재우기」로 알림 읽기를 멈추지 않게: 배터리 사용을 「제한 없음」으로(앱 차단 앱과 같음)
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()))
+            top.addView(row("배터리 「제한 없음」을 켜면 카톡 기록이 멈추지 않아요", "켜기",
+                    v -> open(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())))));
+        if (!kakaoInstalled()) top.addView(row("이 폰에 카카오톡이 없어요", "확인", v -> {}));
+        if (Store.get(this).smsOn() && !SmsReader.allowed(this))
+            top.addView(row(Store.get(this).smsAsked() ? "문자 권한이 꺼져 있어요 — 앱 정보 → 권한 → 문자 → 허용. 막히면 앱 정보 오른쪽 위 ⋮ → 「제한된 설정 허용」 먼저"
+                    : "문자를 모으려면 문자 권한을 허용해 주세요", "켜기", v -> askSms()));
+        if (top.getChildCount() > 0) top.addView(new View(this), m(0, dp(14)));
+    }
+
+    // 처음에는 허용 창, 그 뒤로는 앱 정보 화면(두 번 거절하거나 「제한된 설정」에 막히면 허용 창이 안 뜬다)
+    private void askSms() {
+        if (!Store.get(this).smsAsked()) {
+            Store.get(this).setSmsAsked();
+            requestPermissions(new String[]{android.Manifest.permission.READ_SMS}, 2);
+        } else open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
+
     @Override
     protected void onPause() {
         visible = false;
@@ -169,12 +197,13 @@ public class MainActivity extends Activity {
         int wait = st.pendingCount();
         String link = st.link();
         String line;
-        if (!st.allOn()) line = "꺼져 있어요";
+        if (!st.allOn()) line = "카톡 모으기가 꺼져 있어요";
         else if (t == 0) line = "아직 저장한 적 없어요";
         else line = "마지막 저장 " + new SimpleDateFormat("M월 d일 a h:mm", Locale.KOREA).format(new Date(t));
         if (wait > 0) line += " · 보낼 것 " + wait + "개";
         int bad = st.badCount();
         if (bad > 0) line += " · 저장 못 한 것 " + bad + "개";
+        if (st.smsOn() && st.lastSms() > 0) line += "\n문자 마지막 저장 " + new SimpleDateFormat("M월 d일 a h:mm", Locale.KOREA).format(new Date(st.lastSms()));
         TextView tv = text(line, 14, false);
         tv.setTextColor(SUB);
         status.addView(tv);
@@ -183,6 +212,7 @@ public class MainActivity extends Activity {
                 // 서버가 이 폰을 받지 않는 다른 까닭(bad 등)인데 「인터넷이 되면 보내요」로 보였다(2026-12-25 점검)
                 : wait > 0 && !link.isEmpty() && !"ok".equals(link) ? "서버가 이 폰의 기록을 받지 않아요(" + link + ") — Claude에게 알려 주세요"
                 : wait > 0 ? "인터넷이 되면 보내요" : "";
+        if (why.isEmpty() && st.smsOn() && !st.smsErr().isEmpty()) why = "문자함을 읽지 못했어요(" + st.smsErr() + ") — Claude에게 알려 주세요";
         if (!why.isEmpty()) {
             TextView w = text(why, 13, false);
             w.setTextColor(WARN);

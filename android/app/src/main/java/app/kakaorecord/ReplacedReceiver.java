@@ -16,6 +16,7 @@ public class ReplacedReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(a) && !Intent.ACTION_BOOT_COMPLETED.equals(a)) return;
         SendJob.schedule(ctx);
         SendJob.schedulePeriodic(ctx);
+        SendJob.watchSms(ctx);
         Store.get(ctx).retryBad();
         if (enabled(ctx)) { rebind(ctx); return; }
         if (Store.get(ctx).allOn()) stopped(ctx, false);
