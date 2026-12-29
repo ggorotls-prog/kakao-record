@@ -48,6 +48,18 @@ public class SmsFilterTest {
                 "[Web발신]\n수련회 참가비 50,000원, 국민은행으로 입금 부탁드립니다", "인증샷은 2027년 단톡에 올려주세요"}) keep("01012345678", b);
         for (String b : new String[]{"은행 앞 사거리에서 뵙겠습니다", "은행나무길 주차장으로 오세요", "멘토스 20개 주문합니다", "아이들이 우리 카드 만들기를 했어요"}) keep("0212345678", b);
 
+        // 알림에서 채우기(채팅+ 등)
+        check(SmsFilter.blockedNote("KB국민은행", "12/29 스마트폰 이용 안내"), "은행 이름 알림");
+        check(SmsFilter.blockedNote("1599-9999", "안내"), "은행 번호 알림");
+        check(!SmsFilter.blockedNote("홍길동", "1월 5일 오후 2시에 봬요"), "사람 이름 알림");
+        check(!SmsFilter.blockedNote("010-1234-5678", "1월 5일 오후 2시 시험"), "번호 알림");
+        check(SmsFilter.notText("새 메시지 3개") && SmsFilter.notText("3 new messages") && SmsFilter.notText("민감한 알림 내용 숨김"), "묶음·숨김 알림");
+        check(!SmsFilter.notText("1월 5일 오후 2시 시험"), "보통 글");
+        check(SmsFilter.same("1월 5일 오후 2시 시험", "[Web발신]\n1월 5일 오후 2시  시험"), "머리말만 다름");
+        check(SmsFilter.same("수련회 준비 모임은 1월 5일…", "수련회 준비 모임은 1월 5일 오후 2시 본당"), "알림이 잘림");
+        check(!SmsFilter.same("네", "네 알겠습니다 내일 뵐게요"), "짧은 글은 똑같을 때만");
+        check(!SmsFilter.same("1월 5일 오후 2시 시험", "1월 6일 오후 2시 시험"), "날짜가 다름");
+
         mask("국민은행 123456-01-234567 김귀룡", "국민은행 [가림] 김귀룡");
         mask("계좌 110 123 456789 입니다", "계좌 [가림] 입니다");
         mask("주민번호 900101-1234567", "주민번호 [가림]");

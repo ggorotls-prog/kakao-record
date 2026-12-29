@@ -204,6 +204,7 @@ public class MainActivity extends Activity {
         int bad = st.badCount();
         if (bad > 0) line += " · 저장 못 한 것 " + bad + "개";
         if (st.smsOn() && st.lastSms() > 0) line += "\n문자 마지막 저장 " + new SimpleDateFormat("M월 d일 a h:mm", Locale.KOREA).format(new Date(st.lastSms()));
+        if (st.smsOn() && SmsReader.allowed(this) && !st.smsSeen().isEmpty()) line += "\n" + st.smsSeen();
         TextView tv = text(line, 14, false);
         tv.setTextColor(SUB);
         status.addView(tv);

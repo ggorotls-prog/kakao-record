@@ -82,6 +82,9 @@ final class Store extends SQLiteOpenHelper {
     void setLastSms(long t) { p().edit().putLong("lastSms", t).apply(); }
     String smsErr() { return p().getString("smsErr", ""); }
     void setSmsErr(String s) { p().edit().putString("smsErr", s).apply(); }
+    // 문자함을 마지막으로 본 때와 거기서 본 수·거른 수(화면에 보임. 왜 안 모이는지 알 수 있게)
+    String smsSeen() { return p().getString("smsSeen", ""); }
+    void setSmsSeen(String s) { p().edit().putString("smsSeen", s).apply(); }
     // 한 번이라도 권한이 있었나, 끊긴 것을 마지막으로 알린 시각
     boolean smsHad() { return p().getBoolean("smsHad", false); }
     void setSmsHad() { p().edit().putBoolean("smsHad", true).apply(); }
@@ -203,6 +206,29 @@ final class Store extends SQLiteOpenHelper {
         v.put("json", json);
         v.put("at", System.currentTimeMillis());
         return getWritableDatabase().insertWithOnConflict("outbox", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+    }
+
+    // 알림에서 읽은 문자는 3으로 잡아 두고, 문자함에 같은 것이 없을 때만 보낸다(채팅+ 등, 2026-12-29)
+    synchronized void hold(String k, String json) {
+        ContentValues v = new ContentValues();
+        v.put("k", k);
+        v.put("json", json);
+        v.put("at", System.currentTimeMillis());
+        v.put("sent", 3);
+        getWritableDatabase().insertWithOnConflict("outbox", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+    }
+
+    synchronized List<String[]> held(long before) {
+        List<String[]> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("select k, json from outbox where sent=3 and at < ?", new String[]{String.valueOf(before)})) {
+            while (c.moveToNext()) out.add(new String[]{c.getString(0), c.getString(1)});
+        }
+        return out;
+    }
+
+    // send = 문자함에 없어 보낼 것 / 아니면 문자함에 있으니 내용을 지우고 열쇠만 남긴다
+    synchronized void release(String k, boolean send) {
+        getWritableDatabase().execSQL(send ? "update outbox set sent=0 where k=?" : "update outbox set sent=1, json='' where k=?", new Object[]{k});
     }
 
     // 아직 안 보낸 것(오래된 것부터). {k, json}. sms = 문자만 / 카톡만

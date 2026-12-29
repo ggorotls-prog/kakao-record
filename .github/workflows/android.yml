@@ -110,6 +110,17 @@ jobs:
             grep -q "hello-keep-1229" outbox.txt || { echo "보통 문자가 안 모였어요"; exit 1; }
             if grep -qE "482913|bank-drop" outbox.txt; then echo "버려야 할 문자가 남았어요"; exit 1; fi
             echo "문자 거르기 확인"
+            # 문자함에 없는 문자(채팅+ 등)는 알림에서 채우고, 문자함에 있는 것은 두 번 넣지 않는지
+            adb shell "sqlite3 /data/data/app.kakaorecord/databases/kakao.db \"select 'held', k, json from outbox where sent=3\"" | tee held.txt
+            grep -q "hello-keep-1229" held.txt && echo "문자 앱 알림도 읽힘" || echo "가상 폰의 문자 앱 알림은 못 읽음"
+            printf "insert into outbox(k,json,at,sent) values('m:nchat', '{\"k\":\"m:nchat\",\"sender\":\"chat\",\"body\":\"chat-only-1229\",\"source\":\"note\",\"received_at\":' || strftime('%%s','now') || '000}', 1, 3);\ninsert into outbox(k,json,at,sent) values('m:ndup', '{\"k\":\"m:ndup\",\"sender\":\"dup\",\"body\":\"hello-keep-1229\",\"source\":\"note\",\"received_at\":' || strftime('%%s','now') || '000}', 1, 3);\nupdate outbox set at=1 where sent=3;\n" > note.sql; cat note.sql
+            adb push note.sql /data/local/tmp/note.sql
+            adb shell "sqlite3 /data/data/app.kakaorecord/databases/kakao.db < /data/local/tmp/note.sql"
+            adb shell cmd jobscheduler run -f app.kakaorecord 2; sleep 12
+            adb shell "sqlite3 /data/data/app.kakaorecord/databases/kakao.db \"select k, json, sent from outbox\"" > outbox2.txt; cat outbox2.txt
+            grep "chat-only-1229" outbox2.txt | grep -q "|0" || { echo "문자함에 없는 문자를 못 채웠어요"; exit 1; }
+            test "$(grep -c hello-keep-1229 outbox2.txt)" = "1" || { echo "같은 문자가 두 번 들어가요"; exit 1; }
+            echo "알림에서 채우기 확인"
             # 인터넷을 끄고 켜 봐도 꺼지지 않는지
             adb shell svc wifi disable; adb shell svc data disable; adb shell cmd connectivity airplane-mode enable || true
             adb shell am force-stop app.kakaorecord

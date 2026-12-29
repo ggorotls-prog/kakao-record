@@ -40,12 +40,40 @@ public class KakaoListener extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn) { read(sbn, false); }
 
     private void read(StatusBarNotification sbn, boolean again) {
-        if (sbn == null || !KAKAO.equals(sbn.getPackageName())) return;
+        if (sbn == null) return;
         try {
+            if (SmsReader.isSmsApp(this, sbn.getPackageName())) { sms(sbn); return; }
+            if (!KAKAO.equals(sbn.getPackageName())) return;
             handle(sbn, again);
         } catch (Exception ignored) {
             // 알림 하나 못 읽어도 다음 알림은 받는다
         }
+    }
+
+    // 문자 앱 알림: 채팅+처럼 문자함에 없는 것을 채우려고 읽는다(2026-12-29 룡 「다되도록 해」)
+    private void sms(StatusBarNotification sbn) throws Exception {
+        Notification n = sbn.getNotification();
+        if (n == null || n.extras == null || (n.flags & (Notification.FLAG_GROUP_SUMMARY | Notification.FLAG_ONGOING_EVENT)) != 0) return;
+        Bundle x = n.extras;
+        if (x.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0) return;
+        String title = str(x.getCharSequence(Notification.EXTRA_TITLE));
+        Parcelable[] msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (msgs != null && msgs.length > 0) {
+            for (Parcelable p : msgs) {
+                if (!(p instanceof Bundle)) continue;
+                Bundle m = (Bundle) p;
+                String who = sender(m);
+                if (who.isEmpty()) continue; // 내가 알림에서 답한 것
+                Person person = m.getParcelable("sender_person");
+                String uri = person == null ? null : person.getUri();
+                if (uri != null && uri.startsWith("tel:")) who = android.net.Uri.decode(uri.substring(4));
+                SmsReader.note(this, who, str(m.getCharSequence("text")), m.getLong("time", sbn.getPostTime()));
+            }
+            return;
+        }
+        String text = str(x.getCharSequence(Notification.EXTRA_BIG_TEXT));
+        if (text.isEmpty()) text = str(x.getCharSequence(Notification.EXTRA_TEXT));
+        if (!title.isEmpty()) SmsReader.note(this, title, text, n.when > 0 ? n.when : sbn.getPostTime());
     }
 
     private void handle(StatusBarNotification sbn, boolean again) throws Exception {

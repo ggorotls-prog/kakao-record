@@ -55,6 +55,29 @@ final class SmsFilter {
         return BANK.matcher(body).find() || (MONEY.matcher(body).find() && AMOUNT.matcher(body).find());
     }
 
+    // 알림에서 읽은 것: 보낸 사람이 번호면 문자함과 같게, 이름이면 업체로 보고 이름까지 넣어 본다(「KB국민은행」)
+    static boolean blockedNote(String who, String body) {
+        return isNumber(who) ? blocked(who, body) : blocked("", who + "\n" + body);
+    }
+
+    static boolean isNumber(String who) { return who.matches("[+0-9() -]{3,}"); }
+
+    // 폰이 내용을 숨긴 알림, 「새 메시지 3개」 묶음은 문자가 아니다
+    static boolean notText(String body) {
+        return body.isEmpty() || body.matches("(?is).*(민감한 알림|sensitive notification).*|(새\\s*)?(메시지|문자)\\s*[0-9]+\\s*(개|건|통).{0,6}|[0-9]+\\s*(개|건|통)의?\\s*(새\\s*)?(메시지|문자).{0,6}|[0-9]+ new messages?");
+    }
+
+    // 알림에서 읽은 글(note)과 문자함의 글(box)이 같은 문자인가. 알림은 잘리거나 머리말이 빠질 수 있다. 둘 다 가린 뒤의 글
+    static boolean same(String note, String box) {
+        String a = bare(note), b = bare(box);
+        if (a.equals(b)) return true;
+        return Math.min(a.length(), b.length()) >= 8 && (a.contains(b) || b.contains(a));
+    }
+
+    private static String bare(String s) {
+        return s.replace(HID, "").replaceAll("\\[(Web|국제)발신\\]|\\s", "").replaceAll("(…|\\.{3})$", "");
+    }
+
     // 남기는 문자에서 민감한 숫자를 가린다. 전화번호는 둔다
     static String mask(String body) {
         String b = RRN.matcher(body).replaceAll(HID);
