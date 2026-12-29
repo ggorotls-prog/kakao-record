@@ -56,6 +56,13 @@ public class SendJob extends JobService {
         try { js.schedule(b.build()); } catch (Exception ignored) {}
     }
 
+    // 걸어 둔 작업이 사라졌으면 다시 건다(강제 종료 뒤 안드로이드가 지운다. 가상 폰 시험에서 15분 확인이 없어진 것을 봄, 2026-12-29)
+    static void ensure(Context c) {
+        schedulePeriodic(c);
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js != null && js.getPendingJob(SMS) == null) watchSms(c);
+    }
+
     @Override
     public boolean onStartJob(JobParameters params) {
         if (params.getJobId() == SMS) {

@@ -21,7 +21,7 @@ final class SmsReader {
     private static final long BACK = 6L * 24 * 3600_000;
     private static final long SETTLE = 120_000; // 긴 문자가 아직 덜 받아졌을 수 있는 시간
 
-    private static final long HOLD = 3 * 60_000;  // 알림에서 읽은 것을 문자함과 맞춰 보기 전에 기다리는 시간
+    static final long HOLD = 3 * 60_000;  // 알림에서 읽은 것을 문자함과 맞춰 보기 전에 기다리는 시간
     private static final long NEAR = 15 * 60_000; // 같은 문자로 볼 시각 차이
     private static int seen, dropped;
 

@@ -42,12 +42,28 @@ public class KakaoListener extends NotificationListenerService {
     private void read(StatusBarNotification sbn, boolean again) {
         if (sbn == null) return;
         try {
-            if (SmsReader.isSmsApp(this, sbn.getPackageName())) { sms(sbn); return; }
+            if (SmsReader.isSmsApp(this, sbn.getPackageName())) { wake(); sms(sbn); return; }
             if (!KAKAO.equals(sbn.getPackageName())) return;
+            SendJob.ensure(this);
             handle(sbn, again);
         } catch (Exception ignored) {
             // 알림 하나 못 읽어도 다음 알림은 받는다
         }
+    }
+
+    private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    // 문자 알림이 오면 예약 작업을 기다리지 않고 문자함을 읽는다. 한 번 더는 알림에서 잡아 둔 것을 맞춰 볼 때
+    private void wake() {
+        if (!SmsReader.active(this)) return;
+        SendJob.ensure(this);
+        later.postDelayed(this::collectSms, 5_000);
+        later.postDelayed(this::collectSms, SmsReader.HOLD + 10_000);
+    }
+
+    private void collectSms() {
+        android.content.Context c = getApplicationContext();
+        new Thread(() -> { if (SmsReader.collect(c)) SendJob.schedule(c); }).start();
     }
 
     // 문자 앱 알림: 채팅+처럼 문자함에 없는 것을 채우려고 읽는다(2026-12-29 룡 「다되도록 해」)
