@@ -217,6 +217,7 @@ public class MainActivity extends Activity {
         showGate("wait".equals(link));
         String why = "wait".equals(link) ? ""
                 : "full".equals(link) ? "새로 등록하는 폰이 많아 잠깐 막혔어요 — 1시간쯤 뒤에 앱을 다시 열어 주세요"
+                : link.isEmpty() && gateTicks > 2 ? "아직 이 폰을 등록하지 못했어요 — 인터넷이 되면 저절로 등록해요"
                 // 서버가 이 폰을 받지 않는 다른 까닭(bad 등)인데 「인터넷이 되면 보내요」로 보였다(2026-12-25 점검)
                 : wait > 0 && !link.isEmpty() && !"ok".equals(link) ? "서버가 이 폰의 기록을 받지 않아요(" + link + ") — Claude에게 알려 주세요"
                 : wait > 0 ? "인터넷이 되면 보내요" : "";
@@ -258,13 +259,15 @@ public class MainActivity extends Activity {
         gate.addView(k, m(0, dp(16)));
     }
 
-    // 허락을 기다리는 동안 앱을 열어 두면 10초마다 다시 물어, 허락하자마자 저장이 시작되게
+    // 아직 허락 전인 동안 앱을 열어 두면 10초마다 다시 물어, 허락하자마자 저장이 시작되게
     private int gateTicks;
     private volatile boolean asking;
 
     private void checkGate() {
-        if (!"wait".equals(Store.get(this).link())) { gateTicks = 0; return; }
-        if (asking || ++gateTicks % 2 != 0) return;
+        String link = Store.get(this).link();
+        if ("ok".equals(link)) { gateTicks = 0; return; }
+        // 처음 열 때 인터넷이 안 됐으면(빈 값) 되는 대로 등록하고, 막힌 때(full 등)는 1분에 한 번만 묻는다
+        if (asking || ++gateTicks % ("wait".equals(link) || link.isEmpty() ? 2 : 12) != 0) return;
         asking = true;
         new Thread(() -> {
             try { if ("ok".equals(SendJob.register(getApplicationContext()))) SendJob.send(getApplicationContext()); }
