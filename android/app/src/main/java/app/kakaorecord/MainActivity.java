@@ -32,9 +32,9 @@ public class MainActivity extends Activity {
     static volatile boolean visible;
 
     private LinearLayout gate, top, status, people, groups;
-    // 색: 업무 기록 사이트와 같은 값(밝은·어두운 화면)
+    // 바탕 색은 다른 기록과 같은 값(밝은·어두운 화면). 머리 색만 기록마다 다르다: 카톡 = 앱 아이콘의 짙은 밤색과 노랑(2026-12-31)
     private boolean dark;
-    private int BG, CARD, INK, SUB, LINE, ACCENT, ON_ACCENT, WARN_BG, WARN;
+    private int BG, CARD, INK, SUB, LINE, ACCENT, ON_ACCENT, WARN_BG, HEAD, MIST;
     private Switch all;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -58,28 +58,43 @@ public class MainActivity extends Activity {
         INK = c(dark ? "#ecebe6" : "#1f1f1d");
         SUB = c(dark ? "#a3a29b" : "#6b6a64");
         LINE = c(dark ? "#34332f" : "#e4e2db");
-        ACCENT = c(dark ? "#6fb39f" : "#2f5d50");
-        ON_ACCENT = c(dark ? "#10201b" : "#ffffff");
+        HEAD = c("#3c1e1e");
+        MIST = c("#e6d3cd");
+        ACCENT = c("#fee500");
+        ON_ACCENT = HEAD;
         WARN_BG = c(dark ? "#352a15" : "#fff4e0");
-        WARN = c(dark ? "#f0b350" : "#b26a00");
-        getWindow().setStatusBarColor(BG);
+        getWindow().setStatusBarColor(HEAD);
         getWindow().setNavigationBarColor(BG);
-        if (!dark) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        if (!dark) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR); // 시계 글자는 늘 흰색
 
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(BG);
-        sv.setFitsSystemWindows(true);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(20), dp(16), dp(40));
-        sv.addView(col);
-        setContentView(sv);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(page);
+        showUnderClock(sv);
 
-        // 머리: 이름 + 마지막 저장
-        col.addView(text("카톡 기록", 26, true), m(0, dp(2)));
+        // 머리(짙은 색, 아래만 둥글게): 이름 + 마지막 저장
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setPadding(dp(16), dp(8), dp(16), dp(18));
+        android.graphics.drawable.GradientDrawable shape = round(HEAD, 0, 0);
+        float k = dp(26);
+        shape.setCornerRadii(new float[]{0, 0, 0, 0, k, k, k, k});
+        head.setBackground(shape);
+        TextView name = text("카톡 기록", 21, true);
+        name.setTextColor(Color.WHITE);
+        name.setMinHeight(dp(44));
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(name);
         status = new LinearLayout(this);
         status.setOrientation(LinearLayout.VERTICAL);
-        col.addView(status, m(0, dp(16)));
+        head.addView(status);
+        page.addView(head);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(16), dp(16), dp(40));
+        page.addView(col);
 
         // 새 폰: 허락 전이면 확인 번호와 「허락하러 가기」(2026-12-31)
         gate = new LinearLayout(this);
@@ -118,7 +133,7 @@ public class MainActivity extends Activity {
         groups = card();
         col.addView(groups, m(0, dp(24)));
 
-        TextView foot = text("버전 " + BuildConfig.VERSION_NAME + " · 사진·파일은 알림에 뜬 글자만 저장해요", 12, false);
+        TextView foot = text("버전 " + BuildConfig.VERSION_NAME + " · 사진·파일은 알림에 뜬 글자만 저장해요", 13, false);
         foot.setTextColor(SUB);
         foot.setGravity(Gravity.CENTER);
         col.addView(foot, m(dp(8), 0));
@@ -212,7 +227,7 @@ public class MainActivity extends Activity {
         if (st.smsOn() && st.lastSms() > 0) line += "\n문자 마지막 저장 " + new SimpleDateFormat("M월 d일 a h:mm", Locale.KOREA).format(new Date(st.lastSms()));
         if (st.smsOn() && SmsReader.allowed(this) && !st.smsSeen().isEmpty()) line += "\n" + st.smsSeen();
         TextView tv = text(line, 14, false);
-        tv.setTextColor(SUB);
+        tv.setTextColor(MIST);
         status.addView(tv);
         showGate("wait".equals(link));
         String why = "wait".equals(link) ? ""
@@ -223,8 +238,8 @@ public class MainActivity extends Activity {
                 : wait > 0 ? "인터넷이 되면 보내요" : "";
         if (why.isEmpty() && st.smsOn() && !st.smsErr().isEmpty()) why = "문자함을 읽지 못했어요(" + st.smsErr() + ") — Claude에게 알려 주세요";
         if (!why.isEmpty()) {
-            TextView w = text(why, 13, false);
-            w.setTextColor(WARN);
+            TextView w = text(why, 14, false);
+            w.setTextColor(ACCENT);
             status.addView(w, m(dp(2), 0));
         }
     }
@@ -334,6 +349,28 @@ public class MainActivity extends Activity {
 
     // ---- 작은 도우미 ----
 
+    // 맨 위 시계 줄까지 머리 색으로. 안드로이드 15는 시계 줄 색을 정해도 안 칠해지므로 그 자리에 색 띠를 깐다
+    private void showUnderClock(View body) {
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(BG);
+        android.widget.FrameLayout.LayoutParams page = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        android.widget.FrameLayout.LayoutParams band = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0);
+        View strip = new View(this);
+        strip.setBackgroundColor(HEAD);
+        root.addView(body, page);
+        root.addView(strip, band);
+        setContentView(root);
+        if (android.os.Build.VERSION.SDK_INT < 30) return; // 옛 폰은 시계 줄 색이 그대로 칠해진다
+        getWindow().setDecorFitsSystemWindows(false);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            v.setPadding(bars.left, 0, bars.right, bars.bottom);
+            page.topMargin = band.height = bars.top;
+            v.requestLayout();
+            return android.view.WindowInsets.CONSUMED;
+        });
+    }
+
     private void open(Intent i) {
         try { startActivity(i); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
     }
@@ -344,14 +381,16 @@ public class MainActivity extends Activity {
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(dp(16), dp(12), dp(12), dp(12));
-        r.setBackground(round(WARN_BG, 0, 14));
+        r.setBackground(round(WARN_BG, 0, 18));
         TextView t = text(msg, 14, false);
         t.setTextColor(dark ? INK : c("#5c3a00"));
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView b = text(btn, 14, true);
+        TextView b = text(btn, 15, true);
         b.setTextColor(ON_ACCENT);
+        b.setGravity(Gravity.CENTER);
+        b.setMinHeight(dp(44));
         b.setPadding(dp(16), dp(8), dp(16), dp(8));
-        b.setBackground(round(ACCENT, 0, 999));
+        b.setBackground(round(ACCENT, 0, 12));
         b.setOnClickListener(on);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(dp(12), 0, 0, 0);
@@ -363,7 +402,7 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout k = new LinearLayout(this);
         k.setOrientation(LinearLayout.VERTICAL);
-        k.setBackground(round(CARD, LINE, 16));
+        k.setBackground(round(CARD, LINE, 18));
         return k;
     }
 
@@ -372,7 +411,7 @@ public class MainActivity extends Activity {
         s.setOrientation(LinearLayout.VERTICAL);
         s.setPadding(dp(4), 0, dp(4), dp(8));
         s.addView(text(title, 17, true));
-        TextView t = text(sub, 13, false);
+        TextView t = text(sub, 14, false);
         t.setTextColor(SUB);
         s.addView(t);
         return s;
@@ -386,16 +425,16 @@ public class MainActivity extends Activity {
         r.setPadding(dp(16), dp(14), dp(12), dp(14));
         LinearLayout txt = new LinearLayout(this);
         txt.setOrientation(LinearLayout.VERTICAL);
-        txt.addView(text(title, 16, false));
+        txt.addView(text(title, 17, false));
         if (sub != null) {
-            TextView t = text(sub, 13, false);
+            TextView t = text(sub, 14, false);
             t.setTextColor(SUB);
             txt.addView(t);
         }
         r.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         int[][] st = {{android.R.attr.state_checked}, {}};
-        sw.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{ACCENT, dark ? c("#bdbcb6") : c("#ffffff")}));
-        sw.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{withAlpha(ACCENT, 110), dark ? c("#4a4944") : c("#cfcdc5")}));
+        sw.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{dark ? ACCENT : HEAD, dark ? c("#bdbcb6") : c("#ffffff")}));
+        sw.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{dark ? withAlpha(ACCENT, 110) : ACCENT, dark ? c("#4a4944") : c("#cfcdc5")}));
         r.addView(sw);
         r.setOnClickListener(v -> sw.toggle());
         return r;
