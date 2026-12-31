@@ -57,7 +57,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 34
+          api-level: 35
           arch: x86_64
           target: google_apis
           disable-animations: true
@@ -143,6 +143,30 @@ jobs:
             if grep -q "FATAL EXCEPTION" crash3.txt; then exit 1; fi
             adb shell pidof app.kakaorecord || { echo "인터넷 끄니 앱이 꺼져 있어요"; exit 1; }
             echo "인터넷 꺼도 앱이 켜져 있어요"
+            # 시험만: 지어낸 방을 넣고 모양과 스위치 보기
+            adb shell am force-stop app.kakaorecord
+            printf "delete from rooms; insert into rooms(rkey,name,grp,enabled,touched,senders,last_seen,count) values('t1','가 대표(예시 상사)',0,1,0,'',9,1),('t2','나 실장(예시 건설)',0,1,0,'',8,1),('t3','이름이 아주 긴 예시 상호 주식회사 서울 강북지점 담당자',0,0,1,'',7,1),('t4','예시 가족방',1,1,0,'',6,1),('t5','예시 아파트 소식방',1,0,1,'',5,1);" > seed.sql
+            adb push seed.sql /data/local/tmp/seed.sql
+            adb shell "sqlite3 /data/data/app.kakaorecord/databases/kakao.db < /data/local/tmp/seed.sql"
+            adb logcat -c
+            adb shell am start -W -n app.kakaorecord/.MainActivity
+            sleep 8
+            adb exec-out screencap -p > shot-rooms1.png
+            adb shell input swipe 160 560 160 60 600; sleep 3
+            adb exec-out screencap -p > shot-rooms2.png
+            adb shell uiautomator dump /sdcard/ui2.xml; adb pull /sdcard/ui2.xml ui2.xml
+            python3 -c "import re;s=open('ui2.xml',encoding='utf-8').read();m=re.search(r'text=.나 실장\(예시 건설\).*?bounds=.\[(\d+),(\d+)\]\[(\d+),(\d+)\]',s);print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2)" > tapa
+            adb shell input tap $(cat tapa); sleep 2
+            adb shell "sqlite3 /data/data/app.kakaorecord/databases/kakao.db \"select rkey, enabled, touched from rooms\"" | tee rooms.txt
+            grep -q "t2|0|1" rooms.txt || { echo "스위치를 눌러도 안 꺼져요"; exit 1; }
+            echo "스위치 눌러 끄기 확인"
+            adb exec-out screencap -p > shot-rooms3.png
+            adb shell settings put system font_scale 1.3; adb shell am force-stop app.kakaorecord; adb shell am start -W -n app.kakaorecord/.MainActivity; sleep 6; adb exec-out screencap -p > shot-big.png
+            adb shell settings put system font_scale 1.0; adb shell cmd uimode night yes; adb shell am force-stop app.kakaorecord; adb shell am start -W -n app.kakaorecord/.MainActivity; sleep 6; adb exec-out screencap -p > shot-night.png
+            adb shell cmd uimode night no; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 6; adb exec-out screencap -p > shot-wide.png
+            adb logcat -d -b crash > crash4.txt || true; cat crash4.txt
+            if grep -q "FATAL EXCEPTION" crash4.txt; then exit 1; fi
+            echo "방 목록·큰 글자·어두운 화면·눕힘 확인"
       # 화면 사진(밝은·어두운): 모양 확인용
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
