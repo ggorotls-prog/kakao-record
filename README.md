@@ -8,4 +8,4 @@
 - 인터넷이 끊기면 폰에 모아 두었다가 보낸다. 같은 메시지는 한 번만(폰·서버 둘 다 열쇠로 거름).
 - 서버: 표는 잠겨 있고(RLS, 정책 없음) 폰은 `kakao_register`·`kakao_add` 함수로만 넣는다. 폰마다 열쇠를 만들어 해시만 `kakao_devices`에 두고, 룡이 업무 기록 ☰ 설정 「카톡 기록 폰」에서 앱에 뜬 확인 번호와 견주고 「허락」을 눌러야 저장된다(2026-12-31). 허락·끊기는 업무 기록 서버만 부르는 `kakao_phones`·`kakao_phone_set`로 한다.
 - 빌드: GitHub Actions `.github/workflows/android.yml` → `app/kakao-record.apk` + `app/version.json`(앱이 보고 스스로 업데이트). 서명은 기록 앱 공용 열쇠 `record`.
-- 받기: https://ggorotls-prog.github.io/kakao-record/
+- 받기: https://chat.mpyo.kr (옛 주소 https://ggorotls-prog.github.io/kakao-record/ 도 같은 파일. 1.29까지의 앱은 옛 주소에서 업데이트를 받으므로 지우지 않는다)
