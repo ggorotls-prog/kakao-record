@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
         INK = c(dark ? "#ecebe6" : "#1f1f1d");
         SUB = c(dark ? "#a3a29b" : "#6b6a64");
         LINE = c(dark ? "#34332f" : "#e4e2db");
-        HEAD = c("#3c1e1e");
+        HEAD = c("#753c30");
         MIST = c("#e6d3cd");
         ACCENT = c("#fee500");
         ON_ACCENT = HEAD;
