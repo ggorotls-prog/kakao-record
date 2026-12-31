@@ -72,6 +72,17 @@ jobs:
             adb shell pidof app.kakaorecord || { echo "앱이 꺼져 있어요"; exit 1; }
             echo "앱이 켜져 있어요"
             adb exec-out screencap -p > shot-light.png || true
+            # 새 폰: 확인 번호와 「허락하러 가기」가 뜨고, 누르면 업무 기록이 열리는지(서버가 답하지 않으면 안 뜰 수 있어 기록만 남긴다)
+            adb shell pm revoke app.kakaorecord android.permission.POST_NOTIFICATIONS || true
+            adb shell pm grant app.kakaorecord android.permission.POST_NOTIFICATIONS || true
+            adb shell am force-stop app.kakaorecord
+            adb shell am start -W -n app.kakaorecord/.MainActivity
+            sleep 10
+            adb exec-out screencap -p > shot-gate.png || true
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb pull /sdcard/ui.xml ui.xml || true
+            python3 -c "import re;s=open('ui.xml',encoding='utf-8').read();print('새 폰 카드:', re.findall(r'text=.(이 폰은 아직 허락 전이에요|확인 번호|[0-9]{4}|허락하러 가기)\W', s)); m=re.search(r'허락하러 가기.*?bounds=.\[(\d+),(\d+)\]\[(\d+),(\d+)\]', s); open('tap','w').write('%d %d' % ((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else '')" || true
+            if [ -s tap ]; then adb logcat -c; adb shell input tap $(cat tap); sleep 5; adb logcat -d | grep -m1 -oE "act=android.intent.action.VIEW dat=https://work.mpyo.kr[^ ]*" || echo "업무 기록이 열린 기록을 못 찾음"; adb exec-out screencap -p > shot-go.png || true; fi
             adb shell cmd uimode night yes || true
             adb shell am force-stop app.kakaorecord
             adb shell am start -W -n app.kakaorecord/.MainActivity

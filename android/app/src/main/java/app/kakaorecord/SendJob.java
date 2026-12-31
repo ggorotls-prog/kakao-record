@@ -145,7 +145,7 @@ public class SendJob extends JobService {
                 if (res.status != 200) return Batch.Put.STOP;
                 JSONObject o = new JSONObject(res.body);
                 if (!o.optBoolean("ok")) {
-                    // 처음이면 등록부터. Claude가 허락하기 전까지는 폰에 모아 둔다
+                    // 처음이면 등록부터. 룡이 허락하기 전까지는 폰에 모아 둔다
                     if ("unknown".equals(o.optString("why"))) register(c);
                     else st.setLink(o.optString("why"));
                     return Batch.Put.STOP;

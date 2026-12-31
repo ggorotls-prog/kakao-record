@@ -99,7 +99,7 @@ final class Store extends SQLiteOpenHelper {
     long stopTold() { return p().getLong("stopTold", 0); }
     void setStopTold(long t) { p().edit().putLong("stopTold", t).apply(); }
 
-    // ok(허락됨) / wait(Claude 허락 기다림) / 빈 값(아직 모름)
+    // ok(허락됨) / wait(룡 허락 기다림) / 빈 값(아직 모름)
     String link() { return p().getString("link", ""); }
     void setLink(String s) { p().edit().putString("link", s).apply(); }
 
@@ -114,6 +114,16 @@ final class Store extends SQLiteOpenHelper {
         k = sb.toString();
         p().edit().putString("key", k).apply();
         return k;
+    }
+
+    // 확인 번호 네 자리: 업무 기록 「카톡 기록 폰」에 같은 번호가 뜬다(서버 kakao_phones와 같은 셈: 열쇠 해시 앞 일곱 자리)
+    String code() {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(deviceKey().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder h = new StringBuilder();
+            for (int i = 0; i < 4; i++) h.append(String.format("%02x", d[i]));
+            return String.valueOf(Long.parseLong(h.substring(0, 7), 16) % 9000 + 1000);
+        } catch (Exception e) { return ""; }
     }
 
     // ---- 방 ----

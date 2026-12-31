@@ -31,7 +31,7 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     static volatile boolean visible;
 
-    private LinearLayout top, status, people, groups;
+    private LinearLayout gate, top, status, people, groups;
     // 색: 업무 기록 사이트와 같은 값(밝은·어두운 화면)
     private boolean dark;
     private int BG, CARD, INK, SUB, LINE, ACCENT, ON_ACCENT, WARN_BG, WARN;
@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (!visible) return;
             showStatus();
+            checkGate();
             ui.postDelayed(this, 5000);
         }
     };
@@ -79,6 +80,11 @@ public class MainActivity extends Activity {
         status = new LinearLayout(this);
         status.setOrientation(LinearLayout.VERTICAL);
         col.addView(status, m(0, dp(16)));
+
+        // 새 폰: 허락 전이면 확인 번호와 「허락하러 가기」(2026-12-31)
+        gate = new LinearLayout(this);
+        gate.setOrientation(LinearLayout.VERTICAL);
+        col.addView(gate);
 
         // 해야 할 설정(필요할 때만)
         top = new LinearLayout(this);
@@ -208,8 +214,9 @@ public class MainActivity extends Activity {
         TextView tv = text(line, 14, false);
         tv.setTextColor(SUB);
         status.addView(tv);
-        String why = "wait".equals(link) ? "연결 허락을 기다려요 — Claude가 허락하면 저장돼요"
-                : "full".equals(link) ? "연결 대기 칸이 꽉 찼어요 — Claude에게 알려 주세요"
+        showGate("wait".equals(link));
+        String why = "wait".equals(link) ? ""
+                : "full".equals(link) ? "새로 등록하는 폰이 많아 잠깐 막혔어요 — 1시간쯤 뒤에 앱을 다시 열어 주세요"
                 // 서버가 이 폰을 받지 않는 다른 까닭(bad 등)인데 「인터넷이 되면 보내요」로 보였다(2026-12-25 점검)
                 : wait > 0 && !link.isEmpty() && !"ok".equals(link) ? "서버가 이 폰의 기록을 받지 않아요(" + link + ") — Claude에게 알려 주세요"
                 : wait > 0 ? "인터넷이 되면 보내요" : "";
@@ -219,6 +226,51 @@ public class MainActivity extends Activity {
             w.setTextColor(WARN);
             status.addView(w, m(dp(2), 0));
         }
+    }
+
+    // 아직 허락 전인 폰: 업무 기록 「카톡 기록 폰」에서 룡이 번호를 견주고 허락한다(2026-12-31 룡: Claude 없이)
+    private void showGate(boolean on) {
+        if (on == (gate.getChildCount() > 0)) return;
+        gate.removeAllViews();
+        if (!on) return;
+        LinearLayout k = card();
+        k.setPadding(dp(16), dp(16), dp(16), dp(16));
+        k.addView(text("이 폰은 아직 허락 전이에요", 17, true));
+        TextView l = text("확인 번호", 13, false);
+        l.setTextColor(SUB);
+        k.addView(l, m(dp(8), 0));
+        TextView n = text(Store.get(this).code(), 32, true);
+        n.setLetterSpacing(0.2f);
+        k.addView(n);
+        TextView b = text("허락하러 가기", 16, true);
+        b.setTextColor(ON_ACCENT);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(16), dp(13), dp(16), dp(13));
+        b.setBackground(round(ACCENT, 0, 12));
+        b.setOnClickListener(v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://work.mpyo.kr/?phones"))); }
+            catch (Exception e) { android.widget.Toast.makeText(this, "인터넷 앱을 열지 못했어요. 업무 기록 → 설정 → 카톡 기록 폰에서 허락해 주세요", android.widget.Toast.LENGTH_LONG).show(); }
+        });
+        k.addView(b, m(dp(8), 0));
+        TextView s = text("모은 톡은 이 폰에 두었다가, 허락하면 한꺼번에 저장해요", 13, false);
+        s.setTextColor(SUB);
+        k.addView(s, m(dp(10), 0));
+        gate.addView(k, m(0, dp(16)));
+    }
+
+    // 허락을 기다리는 동안 앱을 열어 두면 10초마다 다시 물어, 허락하자마자 저장이 시작되게
+    private int gateTicks;
+    private volatile boolean asking;
+
+    private void checkGate() {
+        if (!"wait".equals(Store.get(this).link())) { gateTicks = 0; return; }
+        if (asking || ++gateTicks % 2 != 0) return;
+        asking = true;
+        new Thread(() -> {
+            try { if ("ok".equals(SendJob.register(getApplicationContext()))) SendJob.send(getApplicationContext()); }
+            finally { asking = false; }
+            runOnUiThread(this::showStatus);
+        }).start();
     }
 
     private void showRooms() {
