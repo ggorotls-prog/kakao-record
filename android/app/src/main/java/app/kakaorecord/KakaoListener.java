@@ -39,12 +39,18 @@ public class KakaoListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) { read(sbn, false); }
 
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map, int reason) {
+        if (sbn != null && KAKAO.equals(sbn.getPackageName())) Probe.note(this, sbn, reason);
+    }
+
     private void read(StatusBarNotification sbn, boolean again) {
         if (sbn == null) return;
         try {
             if (SmsReader.isSmsApp(this, sbn.getPackageName())) { wake(); sms(sbn); return; }
             if (!KAKAO.equals(sbn.getPackageName())) return;
             SendJob.ensure(this);
+            if (!again) Probe.note(this, sbn, -1);
             handle(sbn, again);
         } catch (Exception ignored) {
             // 알림 하나 못 읽어도 다음 알림은 받는다
@@ -160,6 +166,7 @@ public class KakaoListener extends NotificationListenerService {
         meta.put("styled", styled);
         meta.put("count", styled ? msgs.length : 0);
         meta.put("keys", new org.json.JSONArray(x.keySet()));
+        meta.put("probe", Probe.all(this));
 
         boolean added = false;
         if (styled) {
@@ -174,7 +181,7 @@ public class KakaoListener extends NotificationListenerService {
         } else {
             added = add(st, room, lastSender, str(text), n.when > 0 ? n.when : System.currentTimeMillis(), meta);
         }
-        if (added) SendJob.schedule(this);
+        if (added) { Probe.clear(this); SendJob.schedule(this); }
     }
 
     // 알림에 붙은 대화 바로가기의 이름(안드로이드 11부터). 못 읽으면 빈 값.
