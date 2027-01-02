@@ -58,14 +58,14 @@ public class MainActivity extends Activity {
         INK = c(dark ? "#ecebe6" : "#1f1f1d");
         SUB = c(dark ? "#a3a29b" : "#6b6a64");
         LINE = c(dark ? "#34332f" : "#e4e2db");
-        HEAD = c("#753c30");
-        MIST = c("#e6d3cd");
+        HEAD = c(dark ? "#753c30" : "#ecd2aa"); // 건강 기록 「갈색」과 같은 파스텔(2027-01-02), 어두운 화면은 전의 밤색
+        MIST = c(dark ? "#e6d3cd" : "#634401");
         ACCENT = c("#fee500");
-        ON_ACCENT = HEAD;
+        ON_ACCENT = c("#753c30");
         WARN_BG = c(dark ? "#352a15" : "#fff4e0");
         getWindow().setStatusBarColor(HEAD);
         getWindow().setNavigationBarColor(BG);
-        if (!dark) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR); // 시계 글자는 늘 흰색
+        if (!dark) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR); // 밝은 화면은 시계 글자도 검게
 
         ScrollView sv = new ScrollView(this);
         LinearLayout page = new LinearLayout(this);
@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
         shape.setCornerRadii(new float[]{0, 0, 0, 0, k, k, k, k});
         head.setBackground(shape);
         TextView name = text("카톡 기록", 21, true);
-        name.setTextColor(Color.WHITE);
+        name.setTextColor(dark ? Color.WHITE : c("#392400"));
         name.setMinHeight(dp(44));
         name.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(name);
@@ -433,7 +433,7 @@ public class MainActivity extends Activity {
         }
         r.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         int[][] st = {{android.R.attr.state_checked}, {}};
-        sw.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{dark ? ACCENT : HEAD, dark ? c("#bdbcb6") : c("#ffffff")}));
+        sw.setThumbTintList(new android.content.res.ColorStateList(st, new int[]{dark ? ACCENT : ON_ACCENT, dark ? c("#bdbcb6") : c("#ffffff")}));
         sw.setTrackTintList(new android.content.res.ColorStateList(st, new int[]{dark ? withAlpha(ACCENT, 110) : ACCENT, dark ? c("#4a4944") : c("#cfcdc5")}));
         r.addView(sw);
         r.setOnClickListener(v -> sw.toggle());
